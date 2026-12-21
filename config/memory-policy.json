@@ -1,0 +1,14 @@
+{
+  "completedDays": 30,
+  "activeReviewDays": 14,
+  "blockedReviewDays": 7,
+  "serviceReviewDays": 30,
+  "knowledgeReviewDays": 180,
+  "conventionReviewDays": 90,
+  "issueReviewDays": 30,
+  "validationReviewDays": 30,
+  "archiveDays": 365,
+  "maintenanceHours": 24,
+  "contextBytes": 2700,
+  "reserveTokens": 8192
+}

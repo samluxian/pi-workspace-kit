@@ -1,0 +1,12 @@
+workspace-repos/
+node_modules/
+
+# Local, team-specific alert catalog (owners and runbook steps).
+config/alert-services.json
+
+# Local temporary files. Contents may include secret plaintext and must stay
+# outside git history.
+tmp/
+
+# Local logs
+*.log
