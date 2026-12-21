@@ -27,11 +27,15 @@ node "$config_dir/scripts/work.ts" --workspace-root "$PWD" -- resume-work REPO
   work, abandoned edits, or if a safe summary is not possible.
 - Replace `resume-work REPO` with `checkpoint` and send one sanitized JSON
   object on stdin: `{"repo":"api","id":"schema","workflow":"validation","status":"active","summary":"Verified progress","next":"Remaining check"}`.
-  Use blocked only for an actual blocker. For a newly delivered, verified goal
-  use done without next. Do not mark a broader goal done from a single edit.
-- For an existing task completed by explicit user report or verified delivery,
-  use `complete` with repo, id, summary and the exact updated timestamp from
-  the current task. On conflict re-read and report the newer progress; don't
+  Use blocked only for an actual blocker. Scope a task to local work: done
+  means the requested local edits are complete and the relevant local checks
+  (tests, types, lint, build or render) pass. Use done without next then; do
+  not keep it open for commit, push, MR, deploy or live/online verification.
+  Those are separate user decisions, never next steps. If a relevant local
+  check fails or cannot run, stay active and name that check in next.
+- For an existing task completed by explicit user report or by local
+  completion as above, use `complete` with repo, id, summary and the exact
+  updated timestamp from the current task. On conflict re-read and report the newer progress; don't
   overwrite. For explicit removal use `forget` with exact repo and id.
 - Only on an explicit preference change, merge with current preferences,
   preserving unrelated entries. Never replace a truncated profile. Use `profile` with the preferences array.
