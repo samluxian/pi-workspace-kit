@@ -35,8 +35,11 @@ test('both MR examples are short, copyable and pass the prose check', () => {
   for (const [, title, body] of pairs) {
     assert.ok(title && body);
     assert.match(title, /^(?:feat|fix|perf|refactor|chore|docs): /);
-    assert.doesNotMatch(body, /^(?:#|\s+[-*] |[-*] \*\*)/m);
-    assert.ok(body.split('\n').length <= 3);
+    const lines = body.split('\n');
+    assert.ok(lines.length <= 6);
+    for (const line of lines) {
+      assert.match(line, /^- (?:新增|刪除|修改|Add|Remove|Change)\S*/);
+    }
     assert.equal(check(title + '\n' + body), '');
   }
 });

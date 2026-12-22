@@ -6,7 +6,7 @@
 
 > Rewrite the PR description below in English. Keep the default timeout and the retry condition.
 
-每份稿只用指定專案的事實或你提供的原文，不沿用其他專案的格式和語氣。單一改動用一小段，多項獨立改動才列點。只需要標題時，直接說「只給標題」。
+每份稿只用指定專案的事實或你提供的原文，不沿用其他專案的格式和語氣。內文一律用單層條列，每項以新增、刪除或修改開頭，只寫改了什麼。只需要標題時，直接說「只給標題」。
 
 此流程不修改程式、不發布 MR，也不在文案裡列測試執行狀態。要檢查程式缺陷請用 [程式碼審查](../code-review/SKILL.md)。
 

@@ -9,7 +9,8 @@ fix: 修正訂單分頁漏列同秒資料的問題
 ```
 
 ```markdown
-建立時間相同時，分頁游標改用 `created_at` 和 `id` 一起比較，避免跳過同一秒內尚未回傳的訂單。
+- 修改分頁游標：建立時間相同時改用 `created_at` 和 `id` 一起比較
+- 新增同秒多筆訂單的分頁測試
 ```
 
 ## English: independent changes
@@ -19,6 +20,7 @@ feat: Add retry controls for webhook delivery
 ```
 
 ```markdown
-- Set `max_retries` to `0` to disable retries. The default remains `3`.
-- Honor `Retry-After` on HTTP 429 responses.
+- Add `max_retries` setting; `0` disables retries and the default remains `3`
+- Change HTTP 429 handling to honor `Retry-After`
+- Remove the fixed 1 s retry delay
 ```
