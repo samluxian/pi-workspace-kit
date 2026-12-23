@@ -22,11 +22,13 @@ port-forward; this workflow does not require port-forward.
 
 ## Collect and discriminate
 
-Use the shared tools below from this skill directory (use `cd -P` for
-symlinks). Reuse results already collected by `sre-investigation`. Use
-whole-second RFC3339 times with timezone and verified selectors only.
+Use the shared tools below from the workspace root. Reuse results already
+collected by `sre-investigation`. Use whole-second RFC3339 times with timezone
+and verified selectors only.
 
 ```bash
+config_dir="$(dirname -- "$(realpath -e -- ./AGENTS.md)")"
+tools="$config_dir/scripts/alert_tools.ts"
 window=(--project PROJECT --start START --end END)
 case "$platform" in
   cloud-run) target=(--platform cloud-run --location REGION --service SERVICE)
@@ -35,8 +37,8 @@ case "$platform" in
        metric=restarts ;;
   *) exit 2 ;;
 esac
-node scripts/alert_tools.ts query_cloud_logs "${window[@]}" "${target[@]}"
-node scripts/alert_tools.ts query_cloud_metrics "${window[@]}" "${target[@]}" --metric "$metric"
+node "$tools" query_cloud_logs "${window[@]}" "${target[@]}"
+node "$tools" query_cloud_metrics "${window[@]}" "${target[@]}" --metric "$metric"
 ```
 
 Set `platform` to `cloud-run` or `gke` before running. Run independent queries
@@ -84,6 +86,7 @@ even if one fails.
    the affected path recovered. Do not infer recovery from a quiet window alone.
 
 If either cause or fix cannot be established after permitted investigation,
-lead with `無法確認根因` or `無法驗證修復方案` as applicable. Give the strongest
+lead with that fact in the user's language ("root cause not confirmed" or
+"fix not verified"; 無法確認根因 or 無法驗證修復方案 in Chinese). Give the strongest
 confirmed finding and the precise blocker. Do not append generic next steps,
 list speculative causes, or substitute an unverified remediation.

@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { CommandError, io } from '../scripts/command.ts';
-import * as tools from '../.agents/skills/gcp-incident-diagnosis/scripts/alert_tools.ts';
-import * as incident from '../.agents/skills/gcp-incident-diagnosis/scripts/incident_evidence.ts';
+import * as tools from '../scripts/alert_tools.ts';
+import * as incident from '../scripts/incident_evidence.ts';
 import * as review from '../.agents/skills/gcp-project-security-review/scripts/project_security_review.ts';
 
 // All cloud, cluster and forge access goes through io; tests never start a real client.

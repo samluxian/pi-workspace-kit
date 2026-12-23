@@ -1,6 +1,6 @@
 ---
 name: youtube-summary
-description: Summarize a YouTube video from its transcript into timestamped Markdown. Not audio transcription or video download.
+description: Summarize a YouTube video from its transcript into timestamped Markdown (YouTube 影片摘要). Not audio transcription or video download.
 ---
 
 # YouTube summary

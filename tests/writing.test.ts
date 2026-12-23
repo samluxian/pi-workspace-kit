@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const skills = new URL('../.agents/skills/', import.meta.url);
-const script = fileURLToPath(new URL('plain-writing/scripts/check-prose.ts', skills));
+const script = fileURLToPath(new URL('../scripts/check-prose.ts', import.meta.url));
 const check = (input: string) => execFileSync(process.execPath, [script], { input, encoding: 'utf8' });
 
 test('writing hints catch bilingual filler and formatting without echoing input', () => {

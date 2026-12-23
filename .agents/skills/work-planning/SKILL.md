@@ -1,6 +1,6 @@
 ---
 name: work-planning
-description: Prioritize tasks or plan the day/week (工作規劃、排優先順序). Not software design.
+description: Order tasks against goals and deadlines for a day or week (工作規劃、排優先順序). Not the morning status or software design.
 ---
 
 # Plan work

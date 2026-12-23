@@ -1,6 +1,6 @@
 ---
 name: daily-briefing
-description: Plan the start of the workday from local tasks and explicitly scoped Git status. Use for 今天做什麼、晨報、每日工作摘要.
+description: Morning status from local tasks and scoped Git counts (今天做什麼、晨報、每日工作摘要). Not ordering tasks; use work-planning.
 ---
 
 # Morning briefing

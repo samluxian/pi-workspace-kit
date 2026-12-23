@@ -1,6 +1,6 @@
 ---
 name: memory-review
-description: Read-only memory quality, expiry and cleanup assessment (記憶健康、過期檢查).
+description: Read-only memory quality, expiry and cleanup assessment (記憶健康、過期檢查). Not merging or saving records.
 ---
 
 # Review local memory
@@ -8,7 +8,7 @@ description: Read-only memory quality, expiry and cleanup assessment (記憶健�
 From the workspace root run this read-only aggregate first:
 ```bash
 config_dir="$(dirname -- "$(realpath -e -- ./AGENTS.md)")"
-node "$config_dir/scripts/work.ts" --workspace-root "$PWD" health
+node "$config_dir/scripts/work.ts" --workspace-root "$PWD" -- health
 ```
 Report expired, quarantined, stale and unverified counts separately. Do not
 dump state.json, use --local-view or inspect unrelated repositories.

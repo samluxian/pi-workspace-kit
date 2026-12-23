@@ -75,22 +75,30 @@ The non-negotiable core:
    read-only. Compare status, commit SHA and plan actions to local evidence;
    never trigger/retry a job, approve, merge, or apply.
 
-For module design, environment configuration cleanup, or Terraform/Helm/GitOps
-boundaries, read `references/configuration-and-ownership.md`. Reuse implementation
-without weakening explicit environment inputs; preserve addresses, ownership, and
-the per-environment plan gate. Do not transfer resources between controllers as
-an incidental deduplication step.
+## References and tools
 
-Use `references/terraform-usage-and-validation.md` for general Terraform usage,
-version constraints, sensitive values, and testing. Load
-`references/google-cloud-terraform-best-practices.md`,
-`references/iam-review-checklist.md`, or `references/firewall-review-checklist.md`
-only for relevant Google Cloud, IAM, or network work. Treat Google recommendations
-as a comparison baseline, not permission to replace an established repository
-workflow or backend. Use
-`references/beginner-runbook.md` for basic plan interpretation; its Google Cloud
-Storage retirement procedure applies only to that resource and layout. Follow
-the target repository's documentation language conventions.
+The flow names the step that reads each file. Load the rest only when relevant:
+
+| When the task involves | Read or run |
+|---|---|
+| Environment configuration, repeated resources, imports or locals | `references/authoring-rules.md` |
+| Module design, configuration cleanup, Terraform/Helm/GitOps boundaries | `references/configuration-and-ownership.md` |
+| Command semantics, initialization side effects, version locks, sensitive values, tests | `references/terraform-usage-and-validation.md` |
+| Replacement or immutable fields | `references/plan-replacement-review.md` |
+| Import, ownership transfer, saved plan or failed apply | `references/state-handoffs-and-recovery.md` |
+| Google Cloud resources | `references/google-cloud-terraform-best-practices.md` |
+| IAM changes | `references/iam-review-checklist.md` |
+| Firewall or network rules | `references/firewall-review-checklist.md` |
+| Basic plan interpretation | `references/beginner-runbook.md`; its Google Cloud Storage retirement procedure applies only to that resource and layout |
+| The documented example layout | `references/repo-map.md`, `scripts/terraform_repository_preflight.ts` |
+| Supported text plan output | `scripts/summarize_terraform_plan.ts` |
+
+When consolidating modules, reuse implementation without weakening explicit
+environment inputs; preserve addresses, ownership and the per-environment plan
+gate. Do not move resources between controllers as an incidental deduplication
+step. Treat Google recommendations as a comparison baseline, not permission to
+replace an established repository workflow or backend. Follow the target
+repository's documentation language conventions.
 
 ## Stop Conditions
 

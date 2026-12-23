@@ -27,7 +27,7 @@ From the workspace root, resolve the shared CLI before changing directories:
 
 ```bash
 config_dir="$(dirname -- "$(realpath -e -- ./AGENTS.md)")"
-tools="$config_dir/.agents/skills/gcp-incident-diagnosis/scripts/alert_tools.ts"
+tools="$config_dir/scripts/alert_tools.ts"
 node "$tools" --help
 ```
 

@@ -1,6 +1,6 @@
 ---
 name: work-state
-description: Tasks, blockers, preferences and verified post-edit checkpoints (待辦、記住偏好). Not file edits.
+description: Tasks, blockers, preferences and verified post-edit checkpoints (待辦、記住偏好). Not session reports or file edits.
 ---
 
 # Local work state

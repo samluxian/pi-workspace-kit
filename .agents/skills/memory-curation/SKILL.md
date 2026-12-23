@@ -1,6 +1,6 @@
 ---
 name: memory-curation
-description: Evaluate durable knowledge, duplicates, conflicts and compaction before saving (整理記憶).
+description: Evaluate durable knowledge, duplicates, conflicts and compaction before saving (整理記憶). Not read-only health checks.
 ---
 
 # Curate before storing

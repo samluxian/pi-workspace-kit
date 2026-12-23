@@ -1,6 +1,6 @@
 ---
 name: work-handoff
-description: Resume prior tasks, prepare a standup, or summarize a session. Use for 繼續昨天、工作交接、收工、日報.
+description: Resume prior work, prepare a standup or summarize a session (繼續昨天、工作交接、收工、日報). Not single task updates.
 ---
 
 # Resume or hand off

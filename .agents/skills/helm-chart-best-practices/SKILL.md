@@ -1,6 +1,6 @@
 ---
 name: helm-chart-best-practices
-description: Helm chart or consumer changes, values, templates, dependencies and render validation.
+description: Change or validate Helm charts and consumer values, templates, dependencies and renders (Helm chart、values). Not live cluster diagnosis.
 ---
 
 # Helm Chart Best Practices
@@ -41,33 +41,32 @@ resource kinds, or versioning policy before inspecting the target.
    evidence. Separate capability, changed behavior, breaking change, migration,
    and limitations. A render proves intent, not deployed health.
 
-Use `references/helm-chart-best-practice-baseline.md` for general official chart
-recommendations and `references/helm-usage-and-validation.md` for CLI semantics,
-version-aware validation, sensitive output, and dependency/test safety.
-For before/after consumer checks across targets and environments, use
-`scripts/render_compare.ts` instead of ad hoc render loops; it can package a
-private dependency chart from its source ref when the registry is unreachable. Compare
-recommendations with the target's contract; do not impose a CLI upgrade, chart
-format, values layout, dependency source, or release workflow without scope.
+## References and tools
 
-For shared defaults, environment overlays, bootstrap values, or configuration
-cleanup, read `references/configuration-layering.md`. Trace direct YAML readers
-as well as Helm; preserve each affected environment's effective values and render,
-including list/null/false semantics. A generic YAML merge is not Helm validation.
-For the environment-overlay GitOps example layout, put cross-environment
-deployment defaults in the owning `values.yaml`, retain only environment
-differences in overlays, and keep application configuration in `app-config/`,
-separate from deployment settings.
-Follow the reference's layout contract, discovery-marker safeguards and complete
-environment matrix; do not assume only three environments exist.
+| When the task involves | Read or run |
+|---|---|
+| Any chart: official recommendations to compare against | `references/helm-chart-best-practice-baseline.md` |
+| CLI semantics, dependency preparation, lint, schema, local render, sensitive output | `references/helm-usage-and-validation.md` |
+| Before/after renders across consumers, targets or environments | `scripts/render_compare.ts` instead of ad hoc render loops; it can package a private dependency chart from its source ref when the registry is unreachable |
+| Shared defaults, environment overlays, bootstrap values or configuration cleanup | `references/configuration-layering.md` |
+| An application chart whose values API matches the documented pattern | `references/api-and-values-contract.md`, `references/compatibility-and-review.md` |
+| Application-chart test matrices and helper examples | `references/validation.md` |
+| KEDA autoscaling behavior | `references/keda-autoscaling-contract.md` |
+| A shared chart release | `references/release-notes.md` |
 
-Use `references/api-and-values-contract.md` and
-`references/compatibility-and-review.md` only when their application-chart
-patterns match the target. Use `references/keda-autoscaling-contract.md` only
-for applicable KEDA behavior; `references/release-notes.md` for a shared chart
-release; `references/validation.md` for application-chart-specific test matrices
-and helper examples. For other charts derive equivalent checks from their own
-contracts instead of applying those assumptions blindly.
+Application-chart references apply only when the target matches their pattern;
+for other charts derive equivalent checks from the chart's own contract. Treat
+recommendations as a comparison: do not impose a CLI upgrade, chart format,
+values layout, dependency source or release workflow without scope.
+
+For layering work, trace direct YAML readers as well as Helm, and preserve each
+affected environment's effective values and render, including list/null/false
+semantics. A generic YAML merge is not Helm validation. In the
+environment-overlay GitOps example layout, cross-environment deployment defaults
+go in the owning `values.yaml`, overlays keep only environment differences, and
+application configuration stays in `app-config/`. Follow the reference's layout
+contract, discovery-marker safeguards and complete environment matrix; do not
+assume only three environments exist.
 
 ## Safety And Reporting
 

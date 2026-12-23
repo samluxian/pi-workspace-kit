@@ -3,10 +3,10 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CommandError, ShapeError, UsageError, get, io, need, parseFlags, pattern } from '../../../../scripts/command.ts';
+import { CommandError, ShapeError, UsageError, get, io, need, parseFlags, pattern } from './command.ts';
 import * as evidence from './incident_evidence.ts';
 
-export const paths = { root: fileURLToPath(new URL('../../../../', import.meta.url)).replace(/\/$/, '') };
+export const paths = { root: fileURLToPath(new URL('../', import.meta.url)).replace(/\/$/, '') };
 type Args = evidence.Scope & Record<string, any> & { tool: string };
 type Output = Record<string, unknown> & { status: string };
 type Handler = (a: Args) => Promise<Output>;

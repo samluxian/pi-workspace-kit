@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Collect bounded, read-only GCP incident evidence for one GKE container or Cloud Run service.
-import { CommandError, ShapeError, UsageError, get, io, isObject, need, parseFlags, pattern } from '../../../../scripts/command.ts';
+import { CommandError, ShapeError, UsageError, get, io, isObject, need, parseFlags, pattern } from './command.ts';
 
 export const LOG_FIELDS = 'timestamp,severity,httpRequest.status,resource.labels.pod_name,' +
   'resource.labels.container_name,resource.labels.revision_name';

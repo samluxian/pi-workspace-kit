@@ -1,6 +1,6 @@
 ---
 name: kubernetes-platform-guidance
-description: Kubernetes configuration, workloads, GitOps or cluster diagnosis. Live read-only; not app-only edits.
+description: Kubernetes manifests, workloads, Argo CD GitOps or live read-only cluster diagnosis (K8s、叢集). Not Helm chart templates or app-only edits.
 ---
 
 # Kubernetes Platform Guidance
@@ -45,34 +45,35 @@ repository changes. Do not infer deployed state from source or render alone.
    write-authorized API requests and exercise admission. Report skipped live
    checks and any unverified deployment claims separately.
 
-Use `references/kubernetes-best-practice-baseline.md` for general workload,
-availability, autoscaling, security and network recommendations,
-`references/kubernetes-usage-and-validation.md` for resource diagnosis and
-validation, and `references/service-diagnosis.md` for the unified service-failure
-workflow and tool selection.
-Use `references/gke-platform-guidance.md` only for confirmed GKE-specific
-Autopilot, identity, dataplane or upgrade behavior. Official recommendations are
-a comparison baseline, not permission to change an established platform or
-assume an observed policy is enforced.
+## References and tools
 
-For Argo CD bootstrap, Application generation, shared GitOps configuration, or
-deletion-policy work, read `references/gitops-configuration-and-lifecycle.md`.
-Establish Terraform/Helm/Argo CD ownership and distinguish child autosync, parent
-prune, finalizers, and retention before changing configuration. Compare generated
-Application additions/removals and policy for every affected environment.
-For a repository that follows the environment-overlay GitOps example layout,
-enforce shared deployment defaults in the owning `values.yaml`, environment-only
-differences in overlays, and application config in `app-config/` rather than
-mixed deployment files. Follow the linked Helm
-layering contract; preserve discovery markers and validate all declared
-environments, not just dev/qa/prod.
+| When the task involves | Read or run |
+|---|---|
+| Workload, availability, autoscaling, security or network recommendations | `references/kubernetes-best-practice-baseline.md` |
+| Resource diagnosis, safe target discovery, field-selected queries, validation | `references/kubernetes-usage-and-validation.md` |
+| A failing service or API request | `references/service-diagnosis.md` |
+| Confirmed GKE behavior: Autopilot, identity, dataplane, upgrades | `references/gke-platform-guidance.md` |
+| Argo CD bootstrap, Application generation, shared GitOps configuration, deletion policy | `references/gitops-configuration-and-lifecycle.md` |
+| KEDA installation or prerequisites in its supported layout | `references/keda-implementation.md` |
+| Request, limit or HPA right-sizing | `scripts/workload_usage_report.ts` for historical Cloud Monitoring usage, not `kubectl top` snapshots or ad hoc API scripts |
 
-Read `references/keda-implementation.md` only for KEDA platform installation or
-prerequisites in its supported layout; verify applicability before using any
-layout-specific guidance. For chart template/schema behavior use
-`$helm-chart-best-practices`. Service values and Kubernetes manifests remain in
-scope when the task names their owning repository; chart ownership does not
-follow from the presence of Helm values alone.
+Official recommendations are a comparison baseline, not permission to change an
+established platform or to assume an observed policy is enforced. Check that a
+layout-specific reference applies before using it.
+
+For GitOps work, establish Terraform/Helm/Argo CD ownership and distinguish child
+autosync, parent prune, finalizers and retention before changing configuration.
+Compare generated Application additions and removals and policy for every
+affected environment. In the environment-overlay GitOps example layout, shared
+deployment defaults belong in the owning `values.yaml`, overlays keep only
+environment differences, and application config stays in `app-config/`. Follow
+the linked Helm layering contract, preserve discovery markers and validate every
+declared environment, not just dev/qa/prod.
+
+For chart template or schema behavior use the helm-chart-best-practices skill.
+Service values and Kubernetes manifests stay in scope when the task names their
+owning repository; chart ownership does not follow from the presence of Helm
+values alone.
 
 ## Safety And Stop Conditions
 
@@ -84,10 +85,7 @@ contract and the command guidance in
 
 Always pass an explicit `--context`. If the workspace restricts which contexts
 may be used (for example only GKE Connect Gateway contexts starting with
-`connectgateway_`, via `PI_KUBE_CONTEXT_PREFIX`), follow that policy. For
-request, limit or HPA right-sizing, use
-`scripts/workload_usage_report.ts` for historical Cloud Monitoring usage instead
-of `kubectl top` snapshots or ad hoc API scripts.
+`connectgateway_`, via `PI_KUBE_CONTEXT_PREFIX`), follow that policy.
 
 Do not invent contexts, namespaces, identities, endpoints, revisions, or
 versions. Stop for unresolved target/owner, conflicting evidence, or unapproved
