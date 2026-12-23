@@ -11,6 +11,7 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@types/node": "24.19.5",
+    "typebox": "1.3.27",
     "typescript": "5.9.3"
   },
   "keywords": [
@@ -21,7 +22,8 @@
       "./extensions/proactive-agent",
       "./extensions/work-context",
       "./extensions/work-dashboard",
-      "./extensions/work-memory"
+      "./extensions/work-memory",
+      "./extensions/youtube-transcript"
     ],
     "skills": [
       "./.agents/skills"

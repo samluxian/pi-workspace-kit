@@ -78,7 +78,7 @@ test('workspace-init bootstraps once, preserves notes and leaves check/contract-
   make('workspace-init');
   const check = make('workspace-check');
   assert.match(check, /local memory: ready/);
-  assert.equal(check.match(/Pi extension \([^)]+\): ready/g)?.length, 4);
+  assert.equal(check.match(/Pi extension \([^)]+\): ready/g)?.length, 5);
   assert.match(check, /Pi shared helpers: ready/);
   assert.ok(!existsSync(join(shared, 'index.js')));
   assert.ok(!existsSync(join(shared, 'index.ts')));
