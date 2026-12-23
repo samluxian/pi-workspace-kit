@@ -1,0 +1,228 @@
+# 從零建立安全的 GCP 環境
+
+這份文件照建立順序，說明新的 Google Cloud 組織、專案和 GKE 叢集要先做哪些安全設定。適合負責開專案、寫 Terraform 或維運叢集的工程師。已經在跑的環境可以拿第 9 節的清單逐項比對。
+
+第 5 節列出 GKE 哪些設定最好在建立時決定。這類設定事後要改，得重建叢集、重建節點集區，或滾動替換所有節點，成本遠高於一開始就設好。
+
+- [1. 組織與資源階層](#1-組織與資源階層)
+- [2. 組織政策](#2-組織政策)
+- [3. 身分與 IAM](#3-身分與-iam)
+- [4. 網路](#4-網路)
+- [5. GKE 叢集](#5-gke-叢集)
+- [6. 資料與機密](#6-資料與機密)
+- [7. 記錄與偵測](#7-記錄與偵測)
+- [8. 用 Terraform 管理](#8-用-terraform-管理)
+- [9. 定期檢查](#9-定期檢查)
+
+文中的 `ORGANIZATION_ID`、`PROJECT_ID`、`CLUSTER`、`REGION` 等都是佔位符，請換成自己的值。
+
+## 1. 組織與資源階層
+
+先用 Cloud Identity 或 Google Workspace 建立組織節點。沒有組織節點的專案無法套用組織政策，也無法集中管理 IAM 和記錄。
+
+1. 依環境建立資料夾，例如 `dev`、`qa`、`prod`，再加一個放共用資源的 `shared`。組織政策和 IAM 都可以綁在資料夾上，讓 prod 套用比 dev 嚴格的設定。
+2. 每個環境、每個系統各開一個專案。專案是 IAM、配額和帳單的邊界，dev 的權限設錯不會波及 prod。
+3. 另開一個專案集中存放記錄和 Terraform state，只讓少數人和 CI 身分存取。
+4. 超級管理員帳號只用來管理組織，日常工作用一般帳號。所有管理員帳號都要啟用兩步驟驗證，最好用實體安全金鑰。
+
+## 2. 組織政策
+
+組織政策在資源建立前就擋下不安全的設定，比事後掃描有效。2024 年 5 月 3 日以後建立的組織，Google 會自動強制執行一組基準政策。較早建立的組織要自己設定。先確認目前生效的政策：
+
+```bash
+gcloud org-policies list --organization=ORGANIZATION_ID
+```
+
+下表前半是 Google 的安全基準，後半是建議另外加上的政策。
+
+| 限制條件 | 作用 | 來源 |
+| --- | --- | --- |
+| `iam.managed.disableServiceAccountKeyCreation` | 禁止建立服務帳號金鑰 | 安全基準 |
+| `iam.disableServiceAccountKeyUpload` | 禁止上傳外部公鑰到服務帳號 | 安全基準 |
+| `iam.automaticIamGrantsForDefaultServiceAccounts` | 預設服務帳號建立時不自動拿到 Editor | 安全基準 |
+| `iam.allowedPolicyMemberDomains` | IAM 只能授權給自家網域或組織的身分 | 安全基準 |
+| `essentialcontacts.managed.allowedContactDomains` | 平台通知只能寄到自家網域 | 安全基準 |
+| `compute.managed.restrictProtocolForwardingCreationForTypes` | protocol forwarding 只能用內部 IP | 安全基準 |
+| `storage.uniformBucketLevelAccess` | bucket 只用 IAM 控管，不用物件 ACL | 安全基準 |
+| `storage.publicAccessPrevention` | 禁止 bucket 和物件公開 | 建議 |
+| `compute.skipDefaultNetworkCreation` | 新專案不建立 `default` 網路 | 建議 |
+| `compute.vmExternalIpAccess` | 限制哪些 VM 可以有外部 IP | 建議 |
+| `compute.requireOsLogin` | SSH 改用 IAM 控管的 OS Login | 建議 |
+| `sql.restrictPublicIp` | Cloud SQL 不能設定公開 IP | 建議 |
+| `container.managed.disallowDefaultComputeServiceAccount` | GKE 節點不能使用 Compute Engine 預設服務帳號 | 建議 |
+| `container.managed.enableShieldedNodes` | GKE 必須啟用 Shielded Nodes | 建議 |
+| `container.managed.disableInsecureKubeletReadOnlyPort` | 關閉 kubelet 未驗證的唯讀連接埠 10255 | 建議 |
+| `container.managed.enableNetworkPolicy` | GKE 必須啟用 NetworkPolicy | 建議 |
+
+先在 dev 資料夾試行。確實需要例外的專案，在該專案層級覆寫並寫下原因，不要在組織層級整條關掉。
+
+## 3. 身分與 IAM
+
+### 人員權限
+
+1. 用 Google 群組授權，不要直接綁個人帳號。人員異動時只改群組成員，不必逐一清理 IAM。
+2. 避免授予 `roles/owner` 和 `roles/editor`。這兩個基本角色幾乎涵蓋所有服務，改用各服務的預定義角色。Owner 只留給少數緊急帳號。
+3. 需要高權限時，用服務帳號模擬（impersonation）臨時取得，不要長期掛在個人帳號上。
+
+### 服務帳號
+
+1. 每個工作負載各用一個服務帳號，只給它需要的角色。不要讓多個服務共用同一個帳號。
+2. 不建立服務帳號金鑰。GKE 工作負載用 Workload Identity Federation for GKE；GitHub Actions、GitLab CI 等外部 CI 用 Workload Identity Federation。
+3. `roles/iam.serviceAccountTokenCreator`、`roles/iam.serviceAccountUser` 和 `roles/iam.workloadIdentityUser` 只綁在特定服務帳號上，不要綁在專案層級。專案層級的授權等於可以冒用專案裡所有服務帳號。
+
+服務帳號之間的授權會串成提權路徑。例如 A 在專案層級有 Token Creator，B 有 `roles/resourcemanager.projectIamAdmin`，那麼能使用 A 的人就能改整個專案的 IAM。檢查時要沿著「誰能冒用誰」一路追，不能只看單一帳號的角色。
+
+啟用 Firebase 等產品時，Google 可能自動建立服務帳號並授予角色。啟用後要重新檢查專案 IAM，看是否多了專案層級的授權。
+
+### 停用不用的身分
+
+服務帳號不再使用時，先停用，觀察一段時間確認沒有服務受影響，再移除角色或刪除。停用可以還原，刪除後就算重建同名帳號，也不會恢復原本的授權。
+
+```bash
+gcloud iam service-accounts disable SA_EMAIL --project=PROJECT_ID
+```
+
+如果服務帳號由 Terraform 管理，要在程式碼裡設定 `disabled = true`。只用 gcloud 手動停用的話，下次 apply 會把它改回啟用。
+
+## 4. 網路
+
+1. 自建 VPC 和子網路，不要用 `default` 網路。`default` 網路預設的防火牆規則允許從任何來源連 SSH 和 RDP。
+2. VM 和 GKE 節點不配外部 IP，對外連線走 Cloud NAT。子網路開啟 Private Google Access，讓沒有外部 IP 的資源也能呼叫 Google API。
+3. 防火牆預設拒絕所有入站連線，只開必要的連接埠和來源。來源設成 `0.0.0.0/0` 的規則，要限定 target tag，並寫下開放原因。
+4. SSH 改用 IAP TCP forwarding，不要對網際網路開放 22 埠。
+5. 對外服務放在 Load Balancer 後面，掛上 Cloud Armor 的安全政策。
+6. Cloud SQL、Memorystore 等受管服務用 Private Service Access 或 Private Service Connect 接進 VPC，不設公開 IP。
+
+## 5. GKE 叢集
+
+Autopilot 預設就啟用 Workload Identity Federation、Shielded Nodes 和 Secure Boot 等多數設定，而且無法關閉。沒有特殊需求時選 Autopilot。以下主要針對 Standard 叢集。
+
+### 建立時就要決定的設定
+
+| 設定 | 建議 | 事後修改的代價 |
+| --- | --- | --- |
+| Dataplane V2 | 啟用，NetworkPolicy 才會生效 | 只能在建立叢集時啟用，要改得重建叢集 |
+| 節點服務帳號 | 自建帳號，至少授予 `roles/container.defaultNodeServiceAccount` | 要建立新節點集區並遷移工作負載 |
+| Secure Boot | 每個節點集區都啟用 | 要建立新節點集區並遷移工作負載 |
+| 私有節點 | 啟用 | 可用 `gcloud container node-pools update --enable-private-nodes` 修改，節點會被替換 |
+| 節點映像檔 | Container-Optimized OS（containerd） | 可用 `gcloud container clusters upgrade --image-type` 修改，節點會被替換 |
+
+建立 Standard 叢集的參考指令：
+
+```bash
+gcloud container clusters create CLUSTER \
+  --project=PROJECT_ID \
+  --region=REGION \
+  --release-channel=regular \
+  --enable-dataplane-v2 \
+  --enable-private-nodes \
+  --enable-dns-access \
+  --enable-master-authorized-networks \
+  --master-authorized-networks=TRUSTED_CIDR \
+  --workload-pool=PROJECT_ID.svc.id.goog \
+  --workload-metadata=GKE_METADATA \
+  --service-account=NODE_SA_EMAIL \
+  --shielded-secure-boot \
+  --shielded-integrity-monitoring \
+  --anonymous-authentication-config=LIMITED \
+  --no-enable-insecure-binding-system-authenticated \
+  --no-enable-insecure-binding-system-unauthenticated \
+  --no-enable-insecure-kubelet-readonly-port
+```
+
+已經有 VPN 或 Interconnect 可以連進 VPC 的團隊，可以只用 DNS 端點存取控制平面，加上 `--no-enable-ip-access` 關閉 IP 端點。
+
+### 控制平面存取
+
+1. Google 建議優先只用 DNS 端點存取控制平面。必須保留 IP 端點時，用 authorized networks 限定來源網段。
+2. 匿名存取設為 `LIMITED`，只開放 `/healthz`、`/livez` 和 `/readyz` 三個健康檢查端點。這個設定需要 GKE 1.32.2-gke.1234000 以上；1.35.0-gke.1171000 以後新建的叢集預設就是 `LIMITED`，較早建立的叢集要自己改。
+3. 關閉 insecure RBAC binding，禁止新增綁定到 `system:authenticated`、`system:unauthenticated` 和 `system:anonymous` 的 RoleBinding。`system:authenticated` 包含任何登入 Google 帳號的人，不限你的組織。這個設定不會刪除已經存在的非預設綁定，要另外找出來移除。
+4. 停用 client certificate、basic auth 和 legacy ABAC。人員用 gcloud 取得的 token 驗證，用 RBAC 授權。
+
+### 工作負載身分
+
+啟用 Workload Identity Federation for GKE，每個節點集區設定 `GKE_METADATA`。Pod 改由 GKE metadata server 取得自己 Kubernetes ServiceAccount 對應的身分，拿不到節點服務帳號的權限。
+
+使用 `hostNetwork: true` 的 Pod 不經過 GKE metadata server，會直接拿到節點服務帳號的權限。WebRTC 媒體伺服器等需要 host network 的服務會遇到這個情況。所以節點服務帳號只給記錄、監控和拉映像檔需要的角色，不要為了方便替它加權限。
+
+### 網路隔離
+
+NetworkPolicy 需要 Dataplane V2 或 Calico 才會生效。叢集沒有啟用這兩者時，NetworkPolicy 物件建得起來，但不會擋任何流量，要用 `gcloud container clusters describe` 確認 `networkConfig.datapathProvider` 或 `networkPolicy.enabled`。
+
+在每個 namespace 先放一條預設拒絕入站的政策，再依服務需要逐條放行。
+
+### Pod Security Admission
+
+GKE 1.25 起內建 `PodSecurity` admission controller，但它只檢查有加 `pod-security.kubernetes.io/*` label 的 namespace。沒有 label 的 namespace 不受任何限制。
+
+1. 應用的 namespace 先加 `warn` 和 `audit`，這兩種模式只產生警告和 audit 紀錄，不會擋部署。
+2. 修正違規的工作負載後，再加 `enforce=baseline` 或 `enforce=restricted`。`enforce` 會直接拒絕不符合的 Pod。
+3. GKE 會忽略 `kube-system` 上的 PSA label，系統元件不受影響。需要 host network 或 privileged 的 namespace 維持 `privileged`，並寫下原因。
+
+```bash
+kubectl label namespace APP_NAMESPACE \
+  pod-security.kubernetes.io/warn=restricted \
+  pod-security.kubernetes.io/audit=restricted
+```
+
+如果 namespace 由 Argo CD 或 Helm 建立，label 要寫進 GitOps 設定。手動加的 label 會被下次同步覆蓋。
+
+### 版本與弱點
+
+1. 加入 release channel，讓 GKE 自動升級控制平面和節點。維護時段排在有人能處理問題的時間。
+2. GKE 內建的工作負載弱點掃描已經停止服務。容器映像檔弱點改用 Artifact Analysis 掃描 Artifact Registry，或用 Security Command Center 的弱點評估。兩者都另外計費。
+3. 要限制只能部署經過驗證的映像檔，可以使用 Binary Authorization。
+
+## 6. 資料與機密
+
+1. Cloud Storage 開啟 uniform bucket-level access 和 public access prevention。需要讓外部下載檔案時，用 signed URL，不要把 bucket 設成公開。
+2. Cloud SQL 只用私有 IP，連線透過 Cloud SQL Auth Proxy 或語言連接器，並啟用 IAM 資料庫驗證。
+3. 機密放在 Secret Manager。GKE 工作負載透過 Workload Identity 讀取，或用 Secret Manager add-on 掛成檔案。只有應用程式無法修改時，才同步成 Kubernetes Secret，例如用 External Secrets Operator。
+4. Google 預設會加密所有靜態資料。法規要求自管金鑰時，再用 Cloud KMS 設定 CMEK 或 GKE 的應用層 Secret 加密。金鑰被停用或刪除時，依賴它的資源會無法讀取，金鑰的 IAM 要比資料本身更嚴。
+
+## 7. 記錄與偵測
+
+1. Admin Activity 和 System Event 稽核記錄一定會寫入，無法關閉。Data Access 稽核記錄除了 BigQuery 以外預設關閉，要針對存放敏感資料的服務手動開啟。開啟後記錄量會增加，費用也會跟著增加。
+2. 在組織或資料夾層級建立 aggregated sink，把稽核記錄集中送到記錄專案，設定保存期限。需要防竄改時，對記錄 bucket 加上保留鎖。
+3. 啟用 Security Command Center，把 finding 接到通知管道。
+4. 設定 Essential Contacts，讓安全性通知寄到團隊信箱，不要只寄給個人。
+5. 對 IAM 政策變更、服務帳號金鑰建立、防火牆規則變更等事件建立記錄型告警。
+
+## 8. 用 Terraform 管理
+
+1. Terraform state 放在專屬專案的 Cloud Storage bucket，開啟版本控制，只讓 CI 身分和少數管理員存取。state 可能含有機密，權限要等同 prod 管理權。
+2. CI 用 Workload Identity Federation 取得短期憑證，不要存放服務帳號金鑰。
+3. Terraform 執行身分的權限依 root 拆開。一個能改所有專案 IAM 的 runner，被攻破時等於整個環境被接管。
+4. 只透過 pipeline 套用變更。手動用 gcloud 改過的設定，下次 apply 可能被改回去，也可能讓 plan 出現 drift。緊急手動修改後，要把同樣的設定補回程式碼。
+5. apply 前逐一檢查每個環境的 plan，確認沒有非預期的 replace 或 destroy。節點集區的部分欄位一改就會重建整個集區。
+
+## 9. 定期檢查
+
+下表的指令都是唯讀的，可以排進每季的檢查清單。
+
+| 檢查項目 | 指令 |
+| --- | --- |
+| 生效的組織政策 | `gcloud org-policies list --organization=ORGANIZATION_ID` |
+| 專案層級的 IAM 綁定 | `gcloud projects get-iam-policy PROJECT_ID` |
+| 使用者管理的服務帳號金鑰 | `gcloud iam service-accounts keys list --iam-account=SA_EMAIL --managed-by=user` |
+| 來源為任何位址的防火牆規則 | `gcloud compute firewall-rules list --project=PROJECT_ID --format="table(name,sourceRanges.list(),allowed[].map().firewall_rule().list(),targetTags.list())"` |
+| 叢集安全設定 | `gcloud container clusters describe CLUSTER --region=REGION --project=PROJECT_ID --format="yaml(privateClusterConfig,controlPlaneEndpointsConfig,anonymousAuthenticationConfig,rbacBindingConfig,workloadIdentityConfig,networkConfig.datapathProvider,networkPolicy,shieldedNodes)"` |
+| 節點集區的身分與 Secure Boot | `gcloud container node-pools list --cluster=CLUSTER --region=REGION --project=PROJECT_ID --format="table(name,config.serviceAccount,config.workloadMetadataConfig.mode,config.shieldedInstanceConfig.enableSecureBoot)"` |
+| namespace 的 PSA label | `kubectl get namespaces --show-labels` |
+| 綁定到廣泛群組的 RBAC | `kubectl get clusterrolebindings,rolebindings -A -o wide` 後篩選 `system:authenticated`、`system:unauthenticated` |
+
+在 Pi 裡可以直接要求審查，例如：
+
+> 唯讀檢查 PROJECT_ID 的 GCP 安全設定，包含 GKE 叢集，依影響排序列出風險。
+
+Agent 會使用 [`gcp-project-security-review`](../.agents/skills/gcp-project-security-review/SKILL.md)。這個 Skill 的部分資料來源需要專案已啟用 Cloud Asset API 和 Security Command Center，沒啟用時會在報告裡列為缺口。沒有回報風險不代表環境安全，只代表檢查範圍內沒有發現。
+
+## 參考資料
+
+- [Google Cloud security baseline organization policies](https://docs.cloud.google.com/resource-manager/docs/secure-by-default-organizations)
+- [Harden your cluster's security](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/hardening-your-cluster)
+- [Best practices for GKE RBAC](https://docs.cloud.google.com/kubernetes-engine/docs/best-practices/rbac)
+- [About Workload Identity Federation for GKE](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+- [Apply Pod Security Standards using PodSecurity](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/podsecurityadmission)
+- [Vulnerability scanning removal from GKE](https://docs.cloud.google.com/kubernetes-engine/docs/deprecations/vulnerability-scanning-gkee)
+- [Cloud Audit Logs overview](https://docs.cloud.google.com/logging/docs/audit)
