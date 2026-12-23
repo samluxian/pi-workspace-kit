@@ -116,9 +116,9 @@ gcloud container clusters create CLUSTER \
   --release-channel=regular \
   --enable-dataplane-v2 \
   --enable-private-nodes \
-  --enable-dns-access \
+  --enable-private-endpoint \
   --enable-master-authorized-networks \
-  --master-authorized-networks=TRUSTED_CIDR \
+  --enable-fleet \
   --workload-pool=PROJECT_ID.svc.id.goog \
   --workload-metadata=GKE_METADATA \
   --service-account=NODE_SA_EMAIL \
@@ -130,11 +130,50 @@ gcloud container clusters create CLUSTER \
   --no-enable-insecure-kubelet-readonly-port
 ```
 
-已經有 VPN 或 Interconnect 可以連進 VPC 的團隊，可以只用 DNS 端點存取控制平面，加上 `--no-enable-ip-access` 關閉 IP 端點。
+這組參數關閉控制平面的外部 IP 端點，authorized networks 不放任何外部網段，並把叢集註冊到同專案的 fleet。人員和 CI 都透過 Connect Gateway 連線，做法見下一段。
+
+### 用 Connect Gateway 連線
+
+建議所有人員和 CI 都透過 Connect Gateway 存取叢集，不直接連控制平面的 IP。Connect Gateway 用 Google 身分驗證，請求經 Google 的服務轉到叢集，所以：
+
+- 控制平面可以只留私有端點，不必對網際網路開放，也不必維護公司出口 IP 的 authorized networks。
+- 不需要 VPN、bastion 或 jump server 才能執行 `kubectl`。
+- 能不能連線由 IAM 決定，人員離職時移出群組就失去存取權。
+
+設定步驟：
+
+1. 啟用 API。
+
+   ```bash
+   gcloud services enable --project=PROJECT_ID \
+     connectgateway.googleapis.com gkeconnect.googleapis.com \
+     gkehub.googleapis.com cloudresourcemanager.googleapis.com
+   ```
+
+2. 把叢集註冊到 fleet。新叢集在建立時加 `--enable-fleet`；用 Terraform 的話，在 `google_container_cluster` 加上 `fleet { project = PROJECT_ID }`。
+3. 授予 IAM 角色給群組或 CI 的服務帳號。`roles/gkehub.viewer` 用來取得 kubeconfig，再依需要選一個 gateway 角色：
+
+   | 角色 | 用途 |
+   | --- | --- |
+   | `roles/gkehub.gatewayReader` | 唯讀 |
+   | `roles/gkehub.gatewayEditor` | 讀寫 |
+   | `roles/gkehub.gatewayAdmin` | 讀寫，外加 `kubectl exec`、`attach`、`cp` |
+
+   Gateway 角色只決定能不能經 gateway 連到叢集。進入叢集後能做什麼，仍由 GKE 的 IAM 角色和 Kubernetes RBAC 決定。
+
+4. 取得 kubeconfig。context 名稱會是 `connectgateway_PROJECT_ID_REGION_MEMBERSHIP`。
+
+   ```bash
+   gcloud container fleet memberships get-credentials MEMBERSHIP --project=PROJECT_ID
+   ```
+
+每個 `kubectl` 請求會多一段經過 gateway 的延遲。官方數字是 p95 低於 500 ms、p99 低於 1 秒，日常操作感受不大，大量連續呼叫的自動化腳本會慢一些。
+
+在 Pi 設定 `PI_KUBE_CONTEXT_PREFIX=connectgateway_`，Agent 的線上調查工具就只會使用 Connect Gateway 的 context。
 
 ### 控制平面存取
 
-1. Google 建議優先只用 DNS 端點存取控制平面。必須保留 IP 端點時，用 authorized networks 限定來源網段。
+1. 不採用 Connect Gateway 時，Google 建議只用 DNS 端點存取控制平面（`--enable-dns-access --no-enable-ip-access`）。必須保留 IP 端點時，用 authorized networks 限定來源網段。
 2. 匿名存取設為 `LIMITED`，只開放 `/healthz`、`/livez` 和 `/readyz` 三個健康檢查端點。這個設定需要 GKE 1.32.2-gke.1234000 以上；1.35.0-gke.1171000 以後新建的叢集預設就是 `LIMITED`，較早建立的叢集要自己改。
 3. 關閉 insecure RBAC binding，禁止新增綁定到 `system:authenticated`、`system:unauthenticated` 和 `system:anonymous` 的 RoleBinding。`system:authenticated` 包含任何登入 Google 帳號的人，不限你的組織。這個設定不會刪除已經存在的非預設綁定，要另外找出來移除。
 4. 停用 client certificate、basic auth 和 legacy ABAC。人員用 gcloud 取得的 token 驗證，用 RBAC 授權。
@@ -207,6 +246,7 @@ kubectl label namespace APP_NAMESPACE \
 | 使用者管理的服務帳號金鑰 | `gcloud iam service-accounts keys list --iam-account=SA_EMAIL --managed-by=user` |
 | 來源為任何位址的防火牆規則 | `gcloud compute firewall-rules list --project=PROJECT_ID --format="table(name,sourceRanges.list(),allowed[].map().firewall_rule().list(),targetTags.list())"` |
 | 叢集安全設定 | `gcloud container clusters describe CLUSTER --region=REGION --project=PROJECT_ID --format="yaml(privateClusterConfig,controlPlaneEndpointsConfig,anonymousAuthenticationConfig,rbacBindingConfig,workloadIdentityConfig,networkConfig.datapathProvider,networkPolicy,shieldedNodes)"` |
+| 已註冊到 fleet 的叢集 | `gcloud container fleet memberships list --project=PROJECT_ID` |
 | 節點集區的身分與 Secure Boot | `gcloud container node-pools list --cluster=CLUSTER --region=REGION --project=PROJECT_ID --format="table(name,config.serviceAccount,config.workloadMetadataConfig.mode,config.shieldedInstanceConfig.enableSecureBoot)"` |
 | namespace 的 PSA label | `kubectl get namespaces --show-labels` |
 | 綁定到廣泛群組的 RBAC | `kubectl get clusterrolebindings,rolebindings -A -o wide` 後篩選 `system:authenticated`、`system:unauthenticated` |
@@ -223,6 +263,8 @@ Agent 會使用 [`gcp-project-security-review`](../.agents/skills/gcp-project-se
 - [Harden your cluster's security](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/hardening-your-cluster)
 - [Best practices for GKE RBAC](https://docs.cloud.google.com/kubernetes-engine/docs/best-practices/rbac)
 - [About Workload Identity Federation for GKE](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+- [Connect gateway overview](https://docs.cloud.google.com/kubernetes-engine/enterprise/multicluster-management/gateway)
+- [Set up the Connect gateway](https://docs.cloud.google.com/kubernetes-engine/enterprise/multicluster-management/gateway/setup)
 - [Apply Pod Security Standards using PodSecurity](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/podsecurityadmission)
 - [Vulnerability scanning removal from GKE](https://docs.cloud.google.com/kubernetes-engine/docs/deprecations/vulnerability-scanning-gkee)
 - [Cloud Audit Logs overview](https://docs.cloud.google.com/logging/docs/audit)
