@@ -9,7 +9,7 @@ const names = readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirector
 const rules = readFileSync(new URL('AGENTS.md', root), 'utf8');
 
 test('workspace contract and advertised skill metadata stay bounded without a Pi dependency', () => {
-  assert.ok(Buffer.byteLength(rules) <= 8000);
+  assert.ok(Buffer.byteLength(rules) <= 7500);
   let bytes = 0;
   for (const name of names) {
     const skill = readFileSync(new URL(name + '/SKILL.md', dir), 'utf8');

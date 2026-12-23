@@ -60,6 +60,9 @@ state ownership、provider、CI 與安全的驗證方式，不能直接套用範
 
 ## 特定情境參考
 
+- [`references/authoring-rules.md`](references/authoring-rules.md)：
+  各環境獨立設定、重複資源的 `for_each`／imports 寫法與 locals 規則的完整版；
+  `SKILL.md` 只保留核心摘要。
 - [`references/configuration-and-ownership.md`](references/configuration-and-ownership.md)：
   以 flat module composition 共用實作，保留各環境明確 inputs、state/address 與生命週期邊界；
   分辨 Terraform Helm release 與 Argo CD Helm rendering 的 owner。配置整理須逐環境確認

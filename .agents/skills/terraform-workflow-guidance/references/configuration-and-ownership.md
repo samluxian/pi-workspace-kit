@@ -1,7 +1,7 @@
 # Terraform Configuration and Ownership
 
 Read this for module design, environment configuration cleanup, or Terraform /
-Helm / GitOps boundaries. Follow the skill's independent-environment contract and
+Helm / GitOps boundaries. Follow `authoring-rules.md` and
 `terraform-usage-and-validation.md`. This reference does not authorize resource
 adoption, state movement, new roots, backend changes, or live mutation.
 
