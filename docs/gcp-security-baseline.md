@@ -2,6 +2,8 @@
 
 這份文件照建立順序，說明新的 Google Cloud 組織、專案和 GKE 叢集要先做哪些安全設定。適合負責開專案、寫 Terraform 或維運叢集的工程師。已經在跑的環境可以拿第 9 節的清單逐項比對。
 
+只是要開一個新專案的話，從第 8 節的 project factory 開始。它把第 1 到 4 節和第 7 節中專案層級的設定寫成 Terraform 模組，範例在 [`examples/gcp-project-factory`](examples/gcp-project-factory/)。
+
 第 5 節列出 GKE 哪些設定最好在建立時決定。這類設定事後要改，得重建叢集、重建節點集區，或滾動替換所有節點，成本遠高於一開始就設好。
 
 - [1. 組織與資源階層](#1-組織與資源階層)
@@ -49,6 +51,7 @@ gcloud org-policies list --organization=ORGANIZATION_ID
 | `compute.vmExternalIpAccess` | 限制哪些 VM 可以有外部 IP | 建議 |
 | `compute.requireOsLogin` | SSH 改用 IAM 控管的 OS Login | 建議 |
 | `sql.restrictPublicIp` | Cloud SQL 不能設定公開 IP | 建議 |
+| `gcp.resourceLocations` | 資源只能建在指定區域，例如 `in:asia-east1-locations` | 建議 |
 | `container.managed.disallowDefaultComputeServiceAccount` | GKE 節點不能使用 Compute Engine 預設服務帳號 | 建議 |
 | `container.managed.enableShieldedNodes` | GKE 必須啟用 Shielded Nodes | 建議 |
 | `container.managed.disableInsecureKubeletReadOnlyPort` | 關閉 kubelet 未驗證的唯讀連接埠 10255 | 建議 |
@@ -62,7 +65,7 @@ gcloud org-policies list --organization=ORGANIZATION_ID
 
 1. 用 Google 群組授權，不要直接綁個人帳號。人員異動時只改群組成員，不必逐一清理 IAM。
 2. 避免授予 `roles/owner` 和 `roles/editor`。這兩個基本角色幾乎涵蓋所有服務，改用各服務的預定義角色。Owner 只留給少數緊急帳號。
-3. 需要高權限時，用服務帳號模擬（impersonation）臨時取得，不要長期掛在個人帳號上。
+3. 需要高權限時，用服務帳號模擬（impersonation）或 Privileged Access Manager（PAM）臨時取得，不要長期掛在個人帳號上。
 
 ### 服務帳號
 
@@ -90,8 +93,56 @@ gcloud iam service-accounts disable SA_EMAIL --project=PROJECT_ID
 2. VM 和 GKE 節點不配外部 IP，對外連線走 Cloud NAT。子網路開啟 Private Google Access，讓沒有外部 IP 的資源也能呼叫 Google API。
 3. 防火牆預設拒絕所有入站連線，只開必要的連接埠和來源。來源設成 `0.0.0.0/0` 的規則，要限定 target tag，並寫下開放原因。
 4. SSH 改用 IAP TCP forwarding，不要對網際網路開放 22 埠。
-5. 對外服務放在 Load Balancer 後面，掛上 Cloud Armor 的安全政策。
+5. 對外服務放在 Load Balancer 後面，掛上 Cloud Armor 的安全政策。做法見下一段。
 6. Cloud SQL、Memorystore 等受管服務用 Private Service Access 或 Private Service Connect 接進 VPC，不設公開 IP。
+7. 只啟用需要的 API。每多啟用一個 API，就多一類可能被誤設定的資源。
+
+### VPC 防火牆和 Cloud Armor 的分工
+
+| | VPC 防火牆 | Cloud Armor |
+| --- | --- | --- |
+| 作用位置 | VPC 內 VM 的網卡，GKE 節點也算 | Google 邊緣節點，流量還沒進 VPC |
+| 層級 | L3/L4 | 主要是 L7 |
+| 能比對的條件 | 來源和目的 IP、protocol、port、network tag、服務帳號 | 來源 IP、ASN、國家、header、path、method、query、OWASP 簽章、rate limit |
+| 保護對象 | 所有進出 VM 的流量 | 只有 external Application Load Balancer 等 proxy 型 LB 後面的 backend |
+
+external Application Load Balancer 是 proxy。連到 GKE 節點的是 Google Front End，來源 IP 是 `130.211.0.0/22` 和 `35.191.0.0/16`，不是使用者的 IP。所以 VPC 防火牆擋不了個別使用者，要依來源、ASN 或請求內容過濾時只能用 Cloud Armor。
+
+GKE `type: LoadBalancer` 建出來的 L4 passthrough LB 不經過 Cloud Armor 的後端安全政策。它保留使用者的來源 IP，所以改用 VPC 防火牆或 Service 的 `loadBalancerSourceRanges` 限制來源。
+
+### 依流量類型決定預設拒絕或預設放行
+
+最小信任原則適用於來源固定的流量：
+
+- **VPC 防火牆**：只放行 LB 健康檢查、IAP（`35.235.240.0/20`）和內部需要的連接埠，其他全部拒絕。
+- **管理端 API 和後台**：只放行公司出口 IP，或改走 IAP、SSO。
+- **B2B 串接 API 和第三方回呼**：只放行對方提供的固定出口 IP。
+- **`/actuator/*` 等維運端點**：不對外開放。
+
+一般使用者用的 App 和網站 API 無法列白名單，只能預設放行，再擋掉已知的壞來源，例如雲端主機商、VPN 主機商的 ASN，加上 WAF 簽章和 rate limit。服務只做單一市場時，可以考慮只放行該國的 `origin.region_code`，但出國使用者和國外 eSIM 會被擋，要先和業務確認。
+
+### Cloud Armor 規則的寫法
+
+規則依 priority 由小到大比對，第一條符合的規則就決定結果，後面的規則不再比對。建議保留以下區段：
+
+```text
+100        deny    手動封鎖的 IP
+200–499    allow / deny  路徑層級的白名單，例如 /admin、/api/tenant
+500–999    allow   已知廠商和串接對象的固定 IP
+1000–      deny    雲端主機商和 VPN 主機商的 ASN
+之後       throttle / OWASP 預先設定的 WAF 規則
+2147483647 allow   預設規則
+```
+
+寫規則時要注意：
+
+1. **先用 preview 模式建立**。preview 規則不擋任何請求，用戶端照常拿到後端的回應，只在 LB 記錄的 `jsonPayload.previewSecurityPolicy` 記下「如果生效會擋」。觀察幾天，確認沒有誤擋正常串接，再用 `--no-preview` 正式啟用。啟用後被擋的請求會收到 403，記錄改寫在 `jsonPayload.enforcedSecurityPolicy`。
+2. **allow 規則會跳過後面所有規則**，包括之後才加的 WAF 和 rate limit。只放行確定的固定 IP，不要放行整個雲端網段。priority 比 allow 小的 deny 規則仍然會先生效。
+3. **一條進階規則最多 5 個子運算式**。`origin.asn == X` 每個算一個，所以一條規則最多放 5 個 ASN。基本規則（`--src-ip-ranges`）最多 10 個網段。建議每個廠商各開一條 allow 規則，description 寫清楚對象。
+4. **啟用前先查實際流量**。從 LB 記錄找出打到服務的來源 ASN 和路徑，確認要擋的 ASN 裡沒有正常客戶的伺服器或第三方回呼。
+5. **Standard 方案只能自己列 ASN**。Cloud Armor Enterprise 有 Google 維護的 `evaluateThreatIntelligence` 清單，例如 `iplist-public-clouds`、`iplist-vpn-providers`、`iplist-tor-exit-nodes`。官方說明 VPN 清單只涵蓋「low-reputation VPN providers」，不保證所有商用 VPN 都在內。
+6. **ASN 封鎖擋不住住宅代理**。持有合法 token 的攻擊者換 IP 就能再進來，要配合應用層的帳號和 token 管理。
+7. Cloud Armor 政策如果由 Terraform 管理，規則要改在 Terraform 裡，用 gcloud 手動加的規則會在下次 apply 時被移除。
 
 ## 5. GKE 叢集
 
@@ -225,7 +276,8 @@ kubectl label namespace APP_NAMESPACE \
 2. 在組織或資料夾層級建立 aggregated sink，把稽核記錄集中送到記錄專案，設定保存期限。需要防竄改時，對記錄 bucket 加上保留鎖。
 3. 啟用 Security Command Center，把 finding 接到通知管道。
 4. 設定 Essential Contacts，讓安全性通知寄到團隊信箱，不要只寄給個人。
-5. 對 IAM 政策變更、服務帳號金鑰建立、防火牆規則變更等事件建立記錄型告警。
+5. 對 IAM 政策變更、服務帳號金鑰建立、防火牆規則變更、授予 Owner 角色等事件建立記錄型告警。
+6. 每個專案都設定帳單預算和告警。帳號被盜後常被拿來挖礦，費用暴增往往是最早出現的徵兆。預算只寄告警，不會停止花費。
 
 ## 8. 用 Terraform 管理
 
@@ -234,6 +286,21 @@ kubectl label namespace APP_NAMESPACE \
 3. Terraform 執行身分的權限依 root 拆開。一個能改所有專案 IAM 的 runner，被攻破時等於整個環境被接管。
 4. 只透過 pipeline 套用變更。手動用 gcloud 改過的設定，下次 apply 可能被改回去，也可能讓 plan 出現 drift。緊急手動修改後，要把同樣的設定補回程式碼。
 5. apply 前逐一檢查每個環境的 plan，確認沒有非預期的 replace 或 destroy。節點集區的部分欄位一改就會重建整個集區。
+
+### Project factory
+
+不要每開一個專案就手動做一次第 1 到 4 節和第 7 節。把專案層級的基準寫成一個 Terraform 模組，每開一個新專案就呼叫一次。範例在 [`examples/gcp-project-factory`](examples/gcp-project-factory/)，包含：
+
+- 專案建在指定資料夾下，不建立 `default` 網路，開啟刪除保護。
+- 只啟用需要的 API。
+- 資料夾無法設定組織政策時，可選擇在專案層級設定。
+- 只授權給 Google 群組，拒絕基本角色；每個工作負載一個服務帳號，不建立金鑰。
+- 自建 VPC、Private Google Access、預設拒絕入站的防火牆、Cloud NAT。
+- Data Access 稽核記錄、集中記錄 sink、帳單預算和 Essential Contacts。
+
+組織政策盡量設在資料夾層級，讓所有新專案自動繼承。模組裡的專案層級政策只是資料夾無法設定時的備案。
+
+要更完整的實作，可以參考 Google 的 [Cloud Foundation Fabric](https://github.com/GoogleCloudPlatform/cloud-foundation-fabric) 和 [terraform-google-project-factory](https://github.com/terraform-google-modules/terraform-google-project-factory)。
 
 ## 9. 定期檢查
 
@@ -245,6 +312,10 @@ kubectl label namespace APP_NAMESPACE \
 | 專案層級的 IAM 綁定 | `gcloud projects get-iam-policy PROJECT_ID` |
 | 使用者管理的服務帳號金鑰 | `gcloud iam service-accounts keys list --iam-account=SA_EMAIL --managed-by=user` |
 | 來源為任何位址的防火牆規則 | `gcloud compute firewall-rules list --project=PROJECT_ID --format="table(name,sourceRanges.list(),allowed[].map().firewall_rule().list(),targetTags.list())"` |
+| 專案啟用的 API | `gcloud services list --enabled --project=PROJECT_ID` |
+| 帳單預算 | `gcloud billing budgets list --billing-account=BILLING_ACCOUNT` |
+| Cloud Armor 規則和 preview 狀態 | `gcloud compute security-policies describe POLICY --project=PROJECT_ID --format="table(rules.priority,rules.action,rules.preview,rules.description)"` |
+| 未掛 Cloud Armor 的 backend | `gcloud compute backend-services list --project=PROJECT_ID --format="table(name,loadBalancingScheme,securityPolicy.basename())"` |
 | 叢集安全設定 | `gcloud container clusters describe CLUSTER --region=REGION --project=PROJECT_ID --format="yaml(privateClusterConfig,controlPlaneEndpointsConfig,anonymousAuthenticationConfig,rbacBindingConfig,workloadIdentityConfig,networkConfig.datapathProvider,networkPolicy,shieldedNodes)"` |
 | 已註冊到 fleet 的叢集 | `gcloud container fleet memberships list --project=PROJECT_ID` |
 | 節點集區的身分與 Secure Boot | `gcloud container node-pools list --cluster=CLUSTER --region=REGION --project=PROJECT_ID --format="table(name,config.serviceAccount,config.workloadMetadataConfig.mode,config.shieldedInstanceConfig.enableSecureBoot)"` |
@@ -268,3 +339,6 @@ Agent 會使用 [`gcp-project-security-review`](../.agents/skills/gcp-project-se
 - [Apply Pod Security Standards using PodSecurity](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/podsecurityadmission)
 - [Vulnerability scanning removal from GKE](https://docs.cloud.google.com/kubernetes-engine/docs/deprecations/vulnerability-scanning-gkee)
 - [Cloud Audit Logs overview](https://docs.cloud.google.com/logging/docs/audit)
+- [Cloud Armor custom rules language reference](https://docs.cloud.google.com/armor/docs/rules-language-reference)
+- [Cloud Armor Threat Intelligence](https://docs.cloud.google.com/armor/docs/threat-intelligence)
+- [Terraform best practices on Google Cloud](https://cloud.google.com/docs/terraform/best-practices/general-style-structure)
