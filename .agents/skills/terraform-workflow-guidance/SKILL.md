@@ -32,10 +32,11 @@ The non-negotiable core:
    change. Treat other roots as read-only evidence.
 2. Discover the target repository's root layout, backend configuration (without
    reading secrets/state), variables, modules, provider constraints, CI and local
-   wrappers. Compare the closest same-family root. Use `references/repo-map.md`
-   and `scripts/terraform_repository_preflight.ts` only when their documented
-   layout matches; otherwise derive the workflow from target evidence, not that
-   adapter. If ownership or backend cannot be established, stop before editing.
+   wrappers. Compare same-family roots and follow the majority layout. Use
+   `references/repo-map.md` and `scripts/terraform_repository_preflight.ts`
+   only when their documented layout matches; otherwise derive the workflow
+   from target evidence, not that adapter. If ownership or backend cannot be
+   established, stop before editing.
 3. Trace variables -> locals -> modules/resources -> outputs and state addresses.
    Apply the authoring rules above; distinguish explicit values from
    inherited/generated settings and shared state concerns.

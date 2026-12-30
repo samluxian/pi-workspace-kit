@@ -34,8 +34,10 @@ hype, decorative emoji and formulaic bold labels.
   refactor, chore or docs; ID only for a confirmed ticket; env only when one
   environment changes; subject is 2-5 lowercase kebab-case words, e.g.
   `feat/ap-gateway-sso-secrets` or `fix/qa-external-secrets-iam`.
-- Fix the cause with the smallest coherent change, following project
-  conventions. Do not implement unrequested follow-ups.
+- Fix the cause with the smallest coherent change. Follow the pattern most
+  sibling files of the same kind use (count them), not the nearest example,
+  unless the user names a reference. Ask when there is no clear majority.
+  Do not implement unrequested follow-ups.
 - Run relevant tests, lint, types or builds; never weaken checks. Report what
   changed, what passed, failed or was not run.
 - Stage or commit only on explicit request, and only in-scope changes; if
