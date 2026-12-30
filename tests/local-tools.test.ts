@@ -21,23 +21,6 @@ function fixture(t: TestContext) {
   return { root, stub, run };
 }
 
-test('Markdown: duplicate Unicode anchors, code fences, ignored templates and removed paths', t => {
-  const { root, run } = fixture(t);
-  const script = '.agents/skills/repo-docs-refresh/scripts/check-doc-links.ts';
-  writeFileSync(join(root, 'guide.md'), '# 安裝 API\n# 安裝 API\n<a id="other">\n~~~\n[ignored](missing)\n~~~');
-  writeFileSync(join(root, 'template.md'), '<!-- doc-links: ignore -->\n[ignored](missing)');
-  const file = join(root, 'README.md');
-  writeFileSync(file, '[link](guide.md#安裝-api-1) [ok](guide.md#other)');
-  assert.match(run(script, [root]), /^OK:/);
-  writeFileSync(file, '[bad](guide.md#gone)\n[missing](removed.md)\nold/path PRIVATE_MARKER');
-  const output = run(script, ['--removed', 'old/path', root], 1);
-  assert.match(output, /BROKEN ANCHOR README.md:1/);
-  assert.match(output, /BROKEN LINK  README.md:2/);
-  assert.match(output, /LEFTOVER REF .*README.md:3/);
-  assert.doesNotMatch(output, /PRIVATE_MARKER/);
-  run(script, ['--removed'], 2);
-});
-
 test('bash cosmetics preserve permissions and backup; reject duplicate markers and symlinks', t => {
   const { root, run } = fixture(t);
   const file = join(root, 'rc');

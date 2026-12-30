@@ -8,7 +8,7 @@ Usage: scripts/init-workspace.sh [--workspace-root <path>] [--no-pi-local] [--ch
 
 Rebuild the managed workspace contract, skills, extensions, and dependencies.
 Unknown extensions are preserved; unmanaged contract or kuberc paths stop installation.
-Full initialization also links kuberc, and enables local memory.
+Full initialization also links kuberc.
 Contract-only mode skips these steps; --check reports readiness read-only.
 
   <workspace-root>/AGENTS.md       -> <skills-repo>/AGENTS.md
@@ -124,17 +124,6 @@ if [[ "$(printf '%s\n' "${extension_names[@]}")" != "$declared_extensions" ]]; t
   exit 1
 fi
 
-# Shared helpers are managed like the four entry directories, but must not
-# be discovered by Pi as a standalone extension.
-if (( ${#extension_names[@]} )); then
-  shared="$extensions_source/shared"
-  if [[ ! -f "$shared/client.ts" || ! -f "$shared/skills.ts" || ! -f "$shared/repository.ts" || -e "$shared/index.js" || -e "$shared/index.ts" || -e "$shared/package.json" ]]; then
-    echo "error: missing or invalid shared extension helpers" >&2
-    exit 1
-  fi
-  extension_names+=(shared)
-fi
-
 load_managed_extensions() {
   [[ -f "$managed_manifest" ]] || {
     # No manifest means no prior ownership of local extension directories.
@@ -142,14 +131,6 @@ load_managed_extensions() {
   }
   helper managed-list "$managed_manifest"
 }
-
-# Validate existing memory before changing any managed paths. Never print notes.
-if $pi_local || $check_only; then
-  if ! memory_status="$(node "$script_dir/work.ts" --workspace-root "$workspace_root" status)"; then
-    echo "local memory: invalid or unsafe (preserved)" >&2
-    exit 1
-  fi
-fi
 
 managed_extensions_output="$(load_managed_extensions)"
 mapfile -t managed_extension_names < <(printf '%s' "$managed_extensions_output")
@@ -190,7 +171,6 @@ web_access_status() {
 if $check_only; then
   echo "workspace root: $workspace_root"
   echo "skills repository: $skills_repo"
-  echo "local memory: $memory_status"
   if [[ -L "$kuberc_dir" ]]; then
     echo "kuberc: unmanaged (preserved)"
   elif [[ -L "$kuberc_destination" && "$(readlink -f -- "$kuberc_destination")" == "$kuberc_source" ]]; then
@@ -211,7 +191,6 @@ if $check_only; then
     extension_source="$extensions_source/$extension_name"
     extension_destination="$extensions_destination/$extension_name"
     label="Pi extension ($extension_name)"
-    [[ "$extension_name" != shared ]] || label="Pi shared helpers"
     if [[ ! -d "$extension_destination" ]]; then
       echo "$label: missing"
     elif diff -qr -- "$extension_source" "$extension_destination" >/dev/null; then
@@ -328,8 +307,6 @@ create_link "$agents_destination" "$agents_source"
 create_link "$skills_destination" "$skills_source"
 
 if $pi_local; then
-  node "$script_dir/work.ts" --workspace-root "$workspace_root" init >/dev/null
-  echo "local memory: ready ($pi_dir/work)"
   mkdir -p -- "$kuberc_dir"
   if [[ ! -L "$kuberc_destination" ]]; then
     create_link "$kuberc_destination" "$kuberc_source"

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Read-only evidence tools. Run TOOL --help for required selectors; results are JSON.
 import { lstatSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CommandError, ShapeError, UsageError, get, io, need, parseFlags, pattern } from './command.ts';
 import * as evidence from './incident_evidence.ts';
@@ -210,42 +210,18 @@ register('get_merge_request_diff', 'forge repo mr', forge);
 register('get_helm_values_diff', 'forge repo mr', forge);
 
 async function knowledge(a: Args): Promise<Output> {
-  if (a.tool === 'get_service_owner' || a.tool === 'get_runbook') {
-    // Dedicated, sanitized team aliases and runbook steps only; no arbitrary file paths.
-    const path = join(paths.root, 'config', 'alert-services.json');
-    if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return { status: 'catalog-unconfigured' };
-    const key = a.tool === 'get_service_owner' ? 'owner' : 'runbook';
-    const value = get(get(JSON.parse(readFileSync(path, 'utf8')), a.service!, {}), key);
-    if (value === null) return result([]);
-    if (key === 'owner' && typeof value === 'string' && /^[\p{L}\p{N}_.-]{1,64}$/u.test(value)) return result([{ owner: value }]);
-    if (key === 'runbook' && Array.isArray(value) && value.every(step => typeof step === 'string' &&
-        step.length > 0 && [...step].length <= 300)) return result(value.map(step => ({ step })));
-    return { status: 'invalid-catalog-entry' };
-  }
-  const history = a.tool === 'search_similar_incidents';
-  const data: unknown = JSON.parse(await run(process.execPath, join(paths.root, 'scripts/work.ts'),
-    '--workspace-root', dirname(paths.root), ...(history ? ['history', a.repo, 'incident'] : ['catalog', a.service!])));
-  if (!need(data, 'enabled')) return { status: 'memory-disabled' };
-  if (!history) {
-    const services = need(data, 'services');
-    if (!Array.isArray(services)) throw new ShapeError();
-    return result(services.filter(s => need(s, 'name') === a.service));
-  }
-  const terms = new Set<string>(a.query.toLowerCase().split(/\s+/).filter(Boolean));
-  const ranked: [number, unknown][] = [];
-  const items = need(data, 'history');
-  if (!Array.isArray(items)) throw new ShapeError();
-  for (const item of items) {
-    if (need(item, 'repo') !== a.repo || need(item, 'kind') !== 'incident') continue;
-    const body = ['service', 'summary', 'lesson'].map(k => String(get(item, k, ''))).join(' ').toLowerCase();
-    const score = [...terms].filter(term => body.includes(term)).length;
-    if (score) ranked.push([score, item]);
-  }
-  return result(ranked.sort((x, y) => y[0] - x[0]).map(([, item]) => item), 5);
+  // Dedicated, sanitized team aliases and runbook steps only; no arbitrary file paths.
+  const path = join(paths.root, 'config', 'alert-services.json');
+  if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return { status: 'catalog-unconfigured' };
+  const key = a.tool === 'get_service_owner' ? 'owner' : 'runbook';
+  const value = get(get(JSON.parse(readFileSync(path, 'utf8')), a.service!, {}), key);
+  if (value === null) return result([]);
+  if (key === 'owner' && typeof value === 'string' && /^[\p{L}\p{N}_.-]{1,64}$/u.test(value)) return result([{ owner: value }]);
+  if (key === 'runbook' && Array.isArray(value) && value.every(step => typeof step === 'string' &&
+      step.length > 0 && [...step].length <= 300)) return result(value.map(step => ({ step })));
+  return { status: 'invalid-catalog-entry' };
 }
 
-register('get_service_dependencies', 'service', knowledge);
-register('search_similar_incidents', 'repo query', knowledge);
 register('get_service_owner', 'service', knowledge);
 register('get_runbook', 'service', knowledge);
 
@@ -259,7 +235,7 @@ const kubeContext = (value: string) => {
 const types: Record<string, (value: string) => unknown> = {
   start: evidence.instant, end: evidence.instant,
   context: kubeContext,
-  name: pattern(/^[a-z0-9][a-z0-9.-]{0,252}$/), query: pattern(/^[^\n]{1,120}$/u),
+  name: pattern(/^[a-z0-9][a-z0-9.-]{0,252}$/),
   mr: pattern(/^[1-9][0-9]*$/), pipeline: pattern(/^[1-9][0-9]*$/),
   repo: pattern(/^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*(?:\/[\p{L}\p{N}_-][\p{L}\p{N}_.-]*)*$/u),
 };
@@ -322,9 +298,6 @@ export function parse(argv: string[]): Args {
   if (a.forge === 'github' && !/^[^/]+\/[^/]+$/.test(a.repo)) throw new UsageError('GitHub requires owner/repo');
   if (tool === 'get_cloud_sql_metrics') a.platform = 'cloud-sql';
   if (a.metric !== undefined && !(a.metric in METRICS[a.platform]!)) throw new UsageError('unsupported metric for platform');
-  if (tool === 'search_similar_incidents' && (a.repo.includes('/') || !a.query.trim())) {
-    throw new UsageError('expected workspace repo name and nonempty search terms');
-  }
   return a;
 }
 
@@ -342,7 +315,7 @@ export async function execute(a: Args): Promise<Output> {
 }
 
 export function selectors(a: Args) {
-  return Object.fromEntries(Object.entries(a).filter(([k, v]) => v !== undefined && v !== null && k !== 'tool' && k !== 'query')
+  return Object.fromEntries(Object.entries(a).filter(([k, v]) => v !== undefined && v !== null && k !== 'tool')
     .map(([k, v]) => [k, v instanceof Date ? evidence.stamp(v) : v]));
 }
 

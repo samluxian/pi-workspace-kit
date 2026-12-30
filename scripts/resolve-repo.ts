@@ -1,5 +1,5 @@
 import { readdirSync, realpathSync } from 'node:fs';
-import { isName, isRepo, resolveExact } from '../extensions/shared/repository.ts';
+import { isName, isRepo, resolveExact } from './repository.ts';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 

@@ -1,8 +1,11 @@
-import { root } from '../shared/client.ts';
 import { createHash } from 'node:crypto';
 import { dirname, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+
+// Installed as <workspace>/.pi/extensions/validation-tracker/tracker.ts.
+const root = fileURLToPath(new URL('../../../', import.meta.url));
 
 // Recognize simple invocations only. Pipelines and shell wrappers can hide failures.
 const runners = /^(?:node\s+--test|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|lint|check|typecheck|build)|(?:python3?\s+-m\s+)?(?:pytest|unittest)|go\s+(?:test|vet|build)|cargo\s+(?:test|check|clippy|build)|make\s+(?:check|validate|test|lint|build)|(?:mvn|gradle|\.\/gradlew)\s+test|helm\s+lint|terraform\s+validate|bash\s+-n)(?=\s|$)/;

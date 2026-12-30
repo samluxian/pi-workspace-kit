@@ -29,7 +29,7 @@ const CTX = ['--context', 'demo-cluster', '--name', 'api'];
 const call = (...argv: string[]) => tools.execute(tools.parse(argv));
 
 test('alert tools: registry matches the skill and unsafe selectors fail before any client runs', () => {
-  assert.equal(tools.TOOLS.size, 23);
+  assert.equal(tools.TOOLS.size, 21);
   const skill = readFileSync(new URL('../.agents/skills/sre-investigation/SKILL.md', import.meta.url), 'utf8');
   for (const name of tools.TOOLS.keys()) assert.ok(skill.includes('`' + name + '`'), name);
   for (const argv of [
@@ -41,7 +41,6 @@ test('alert tools: registry matches the skill and unsafe selectors fail before a
     ['query_cloud_logs', '--platform', 'gke', ...WINDOW, ...SERVICE],
     ['query_cloud_logs', '--platform', 'cloud-run', ...WINDOW, ...SERVICE, '--service', 'a" OR severity>=DEFAULT'],
     ['get_load_balancer_errors', '--rule', 'a', ...WINDOW.slice(0, 4), '--end', '2026-01-01T12:00:00Z'],
-    ['search_similar_incidents', '--repo', 'api', '--query', ' '],
   ]) assert.throws(() => tools.parse(argv), argv.join(' '));
 });
 
@@ -123,19 +122,7 @@ test('gitlab GraphQL errors are not surfaced', async () => {
   assert.deepEqual(await call('get_merge_request_diff', '--forge', 'gitlab', '--repo', 'team/api', '--mr', '5'), { status: 'graphql-error' });
 });
 
-test('local knowledge reads bounded memory and a dedicated non-symlink catalog', async t => {
-  stubRun((command, args) => {
-    assert.equal(command, process.execPath);
-    assert.ok(args[0]!.endsWith('scripts/work.ts'));
-    return args.includes('catalog')
-      ? JSON.stringify({ enabled: true, services: [{ name: 'api' }, { name: 'other' }] })
-      : JSON.stringify({ enabled: true, history: ['decision', 'incident'].map(kind => ({ repo: 'api', kind, summary: 'timeout' })) });
-  });
-  assert.deepEqual((await call('get_service_dependencies', '--service', 'api')).entries, [{ name: 'api' }]);
-  assert.deepEqual((await call('search_similar_incidents', '--repo', 'api', '--query', 'TIMEOUT')).entries,
-    [{ repo: 'api', kind: 'incident', summary: 'timeout' }]);
-  stubRun(() => JSON.stringify({ enabled: false }));
-  assert.deepEqual(await call('get_service_dependencies', '--service', 'api'), { status: 'memory-disabled' });
+test('local owner and runbook hints read only a dedicated non-symlink catalog', async t => {
   const root = mkdtempSync(join(tmpdir(), 'alert catalog '));
   const saved = tools.paths.root;
   t.after(() => { tools.paths.root = saved; rmSync(root, { recursive: true, force: true }); });
