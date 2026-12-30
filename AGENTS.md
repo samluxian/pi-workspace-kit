@@ -30,6 +30,10 @@ hype, decorative emoji and formulaic bold labels.
   changes. Never edit protected or shared branches, except explicitly requested
   pi-workspace-kit maintenance on main. Do not switch to existing branches;
   create a new branch with `git switch -c` only on request, from a clean tree.
+  Name it `<type>/[<ID>-][<env>-]<subject>`: type is feat, fix, perf,
+  refactor, chore or docs; ID only for a confirmed ticket; env only when one
+  environment changes; subject is 2-5 lowercase kebab-case words, e.g.
+  `feat/ap-gateway-sso-secrets` or `fix/qa-external-secrets-iam`.
 - Fix the cause with the smallest coherent change, following project
   conventions. Do not implement unrequested follow-ups.
 - Run relevant tests, lint, types or builds; never weaken checks. Report what
@@ -57,8 +61,8 @@ hype, decorative emoji and formulaic bold labels.
   directly or through scripts, tools or subagents, even with permission. For
   commands the user runs, label context, namespace, resource and destructive
   impact; prefer the owning GitOps workflow.
-- `kubectl port-forward` is allowed only for requested in-cluster service
-  diagnosis: name the context, namespace and Service, bind 127.0.0.1, query
-  read-only, then stop. No databases, admin, mutating or Secret-bearing
-  endpoints. Confirm PROD in this session. exec, debug, run, attach and
+- `kubectl port-forward` is allowed for requested in-cluster service diagnosis
+  only after the user approves each use: first name the context, namespace and
+  Service, bind 127.0.0.1, query read-only, then stop. No databases, admin,
+  mutating or Secret-bearing endpoints. exec, debug, run, attach and
   node/service proxy stay prohibited.

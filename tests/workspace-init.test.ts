@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -20,7 +20,12 @@ test('workspace-init installs managed extensions, refuses collisions and leaves 
     copyFileSync(new URL(`../${path}`, import.meta.url), join(repo, path));
   }
   mkdirSync(join(repo, '.agents/skills'), { recursive: true });
-  cpSync(new URL('../extensions/', import.meta.url), join(repo, 'extensions'), { recursive: true });
+  // The kit ships no extension; install a fake one to exercise the installer.
+  mkdirSync(join(repo, 'extensions/demo'), { recursive: true });
+  writeFileSync(join(repo, 'extensions/demo/index.ts'), 'export default function demo() {}\n');
+  const manifest = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
+  manifest.pi.extensions = ['./extensions/demo'];
+  writeFileSync(join(repo, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
   const stub = (name: string, body: string) => writeFileSync(join(bin, name), `#!/bin/bash\nset -eu\n${body}\n`, { mode: 0o700 });
   const npm = '[[ $1 == ci && -f package-lock.json && "$*" == *--omit=dev* && "$*" == *--ignore-scripts* ]]';
   stub('npm', npm);
@@ -40,7 +45,7 @@ test('workspace-init installs managed extensions, refuses collisions and leaves 
   assert.match(make('workspace-check'), /AGENTS link: missing/);
   make('workspace-contract-only');
   assert.ok(!existsSync(join(workspace, '.pi')));
-  const collision = join(workspace, '.pi/extensions/validation-tracker');
+  const collision = join(workspace, '.pi/extensions/demo');
   mkdirSync(join(workspace, '.pi'), { mode: 0o700 });
   mkdirSync(collision, { recursive: true });
   writeFileSync(join(collision, 'index.js'), 'unmanaged');
@@ -55,7 +60,7 @@ test('workspace-init installs managed extensions, refuses collisions and leaves 
   make('workspace-init', false);
   stub('npm', npm);
   // A former managed extension is removed on reinstall; unknown ones are preserved.
-  writeFileSync(join(workspace, '.pi/pi-workspace-kit-managed.json'), '{"version":1,"extensions":["validation-tracker","work-memory"]}');
+  writeFileSync(join(workspace, '.pi/pi-workspace-kit-managed.json'), '{"version":1,"extensions":["demo","work-memory"]}');
   mkdirSync(join(workspace, '.pi/extensions/work-memory'), { recursive: true });
   mkdirSync(join(workspace, '.pi/extensions/mine'));
   const installed = make('workspace-init');
@@ -68,6 +73,6 @@ test('workspace-init installs managed extensions, refuses collisions and leaves 
   assert.match(check, /Pi extension manifest: ready/);
   writeFileSync(join(workspace, '.pi/extensions/package-lock.json'), '{}');
   assert.match(make('workspace-check'), /Pi extension manifest: drifted/);
-  writeFileSync(join(workspace, '.pi/extensions/validation-tracker/tracker.ts'), 'drift');
-  assert.match(make('workspace-check'), /Pi extension \(validation-tracker\): drifted/);
+  writeFileSync(join(workspace, '.pi/extensions/demo/index.ts'), 'drift');
+  assert.match(make('workspace-check'), /Pi extension \(demo\): drifted/);
 });

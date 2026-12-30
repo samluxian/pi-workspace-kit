@@ -19,9 +19,7 @@
     "pi-package"
   ],
   "pi": {
-    "extensions": [
-      "./extensions/validation-tracker"
-    ],
+    "extensions": [],
     "skills": [
       "./.agents/skills"
     ]

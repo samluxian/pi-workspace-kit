@@ -83,8 +83,9 @@ the change, and keep startup headroom when a request falls below startup usage.
 ## Operations outside the read-only boundary
 
 Never run apply, create, patch, delete, scale, rollout restart, drain, or eviction.
-Do not use exec, debug, run, attach, port-forward, node proxy, or an in-cluster test
-Pod to diagnose from this agent. Debug/run can create resources or ephemeral
+Do not use exec, debug, run, attach, node proxy, or an in-cluster test Pod to
+diagnose from this agent. `port-forward` follows the workspace contract: only
+after the user approves each use. Debug/run can create resources or ephemeral
 containers; exec executes a process. Even a GET-like node proxy permission can
 allow process execution. The name read, debug, or test is not a safety guarantee.
 

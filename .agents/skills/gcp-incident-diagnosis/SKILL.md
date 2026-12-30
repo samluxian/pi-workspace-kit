@@ -17,8 +17,7 @@ Do not use the active gcloud default as a substitute for a target project. Use a
 short UTC window around the incident (typically 10–30 minutes). For an ongoing
 symptom without an exact time, start with the last 30 minutes and report that
 choice. If the target cannot be resolved uniquely and safely, ask one specific
-question before any live query. Follow the workspace PROD confirmation rule for
-port-forward; this workflow does not require port-forward.
+question before any live query.
 
 ## Collect and discriminate
 

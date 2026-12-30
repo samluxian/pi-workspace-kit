@@ -28,11 +28,8 @@ The non-negotiable core:
 
 ## Flow
 
-1. Confirm task type, repository, branch/status, exact root/workspace/environment,
-   source ownership, state/backend owner, provider and available non-secret
-   validation path. For requested edits, require a branch allowed by the workspace
-   contract and exact owned files; its repository-specific exceptions apply only
-   within their stated scope. Treat other roots as read-only evidence.
+1. Confirm the repository, exact root/workspace/environment and requested
+   change. Treat other roots as read-only evidence.
 2. Discover the target repository's root layout, backend configuration (without
    reading secrets/state), variables, modules, provider constraints, CI and local
    wrappers. Compare the closest same-family root. Use `references/repo-map.md`
@@ -46,31 +43,25 @@ The non-negotiable core:
    and observed infrastructure. For replacement or immutable fields, read
    `references/plan-replacement-review.md`, inventory active references, and
    assess add-before-destroy versus destroy-before-create ordering.
-4. Before edits, identify exact files, expected plan actions, drift, IAM/network/
-   state risk, compatibility, and validation. Resolve scope/safety gaps with the
-   user; preserve resource addresses, `for_each` keys, and identifiers unless an
+4. Before edits, know the expected plan actions and resolve scope or safety
+   gaps with the user; preserve resource addresses, `for_each` keys, and identifiers unless an
    approved migration explains the transition.
 5. Apply only the smallest approved repository change. Never run `apply`, import,
    state/workspace mutation, or remote Git changes. For import, ownership
    transfer, saved plan, or failed apply, read
    `references/state-handoffs-and-recovery.md` before suggesting user actions.
-6. For every affected root/environment, run repository-appropriate fmt and
-   validate plus an unsaved plan when backend/provider access and safety permit.
-   Read `references/terraform-usage-and-validation.md` for command semantics,
-   initialization side effects, version locks, and test safety. Inspect wrappers,
-   data sources, and test runs before execution; never assume a plan or test is
-   offline or mutation-free. Do not upgrade dependencies, migrate backends,
-   disable locking, or run apply-based tests as validation.
-   In the example layout adapter, use the repository's
-   `scripts/run-terraform.sh plan <service-path> <env>` helper. Else use the
-   discovered repository workflow; never guess an initialization or backend
-   command. Use `scripts/summarize_terraform_plan.ts` for supported text plans.
-   Record addresses, action order, warnings/errors, add/change/destroy/replace
-   counts, unknown values, and unexpected drift, not raw sensitive output.
-   For environment-config changes, also report value-equivalence and isolation
-   checks for every affected environment, including any unresolved implicit
-   defaults or external input overrides. If plan cannot safely run, report the
-   validation gap; do not claim readiness.
+6. For every affected root/environment, run the repository's fmt and validate,
+   plus an unsaved plan when backend/provider access and safety permit. Inspect
+   wrappers, data sources and tests before running them; a plan or test is not
+   automatically offline or mutation-free (see
+   `references/terraform-usage-and-validation.md`). Use the discovered
+   repository workflow, or `scripts/run-terraform.sh plan <service-path> <env>`
+   in the example layout; never guess an initialization or backend command. Do
+   not upgrade dependencies, migrate backends, disable locking or run
+   apply-based tests. Summarize supported text plans with
+   `scripts/summarize_terraform_plan.ts`, never raw sensitive output. For
+   environment-config refactors, confirm effective values stay equal per
+   environment. If plan cannot safely run, report that gap instead of readiness.
 7. When an MR/pipeline identifier is supplied, inspect its actual CI plan
    read-only. Compare status, commit SHA and plan actions to local evidence;
    never trigger/retry a job, approve, merge, or apply.
@@ -110,8 +101,7 @@ state, plan output, credentials, or secrets.
 
 ## Domain Reporting
 
-Name each affected root/environment, fmt/validate/plan status or gap, action
-counts, unexpected drift, unknowns, replacement/state/IAM/network risk, and
-CI comparison when available. Name validation/test modes and whether providers
-were mocked or real; static checks and mocked tests do not prove cloud readiness.
-A successful format check alone is not a plan.
+Per affected root/environment, give fmt/validate/plan status or the gap and the
+action counts. Add unexpected drift, replacement or state/IAM/network risk, CI
+comparison and mocked-versus-real test mode only when present. Static checks,
+mocked tests or a format check alone do not prove a plan or cloud readiness.

@@ -66,15 +66,9 @@ make workspace-init
 
 其他流程見 [Skills 目錄](.agents/skills/)，包括 [Kubernetes](.agents/skills/kubernetes-platform-guidance/README.md)、[Helm](.agents/skills/helm-chart-best-practices/README.md) 和 [Terraform](.agents/skills/terraform-workflow-guidance/README.md)。Agent 不執行線上 Kubernetes 變更或 Terraform apply。
 
-### 怎麼看驗證提醒
-
-在同一輪工作裡，如果 `npm test` 失敗，改完程式後只跑了 `npm run lint`，[驗證追蹤器](extensions/validation-tracker/tracker.ts) 仍會提醒你重跑測試。
-
-它只辨識 Pi 互動模式裡的 `edit`、`write` 和部分 `bash` 指令。複雜的 Shell 指令或其他工具做的修改可能漏掉。沒有提醒不代表測試已涵蓋這次變更。
-
 ## 更新與排錯
 
-**改了設定，Pi 還在用舊版？** `AGENTS.md` 和 Skills 使用符號連結，執行 `/reload` 即可。[Extensions](extensions/) 是複製安裝，請先重跑 `make workspace-init`，再執行 `/reload`。
+**改了設定，Pi 還在用舊版？** `AGENTS.md` 和 Skills 使用符號連結，執行 `/reload` 即可。Extensions 是複製安裝，請先重跑 `make workspace-init`，再執行 `/reload`。
 
 **安裝中斷？** 如果同名的擴充套件目錄不在管理清單內，安裝器會停止。先確認目錄歸屬並備份，排除衝突後重跑。安裝失敗時，部分變更可能已生效。
 

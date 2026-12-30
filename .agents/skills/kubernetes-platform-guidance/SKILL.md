@@ -12,10 +12,9 @@ repository changes. Do not infer deployed state from source or render alone.
 
 1. Identify the task type (explanation, diagnosis, or repository edit), target
    cluster/environment, namespace, component, repository, and desired-state owner.
-   Establish actual client/server versions and relevant API/controller support
-   when compatibility matters; never assume current docs match the target.
-   For edits, check the actual target branch, staged and unstaged state; stop on
-   protected/shared branches and resolve ownership before modifying files.
+   Check client/server versions and API/controller support only when
+   compatibility affects the answer; current docs may not match the target.
+   Resolve ownership before modifying files.
 2. Start with supplied symptoms and relevant source. Trace resource ownership and
    callers: manifests, Helm values/templates, GitOps application/bootstrap, CI,
    and related defaults or schemas, only where applicable. Separate source intent,
@@ -38,10 +37,9 @@ repository changes. Do not infer deployed state from source or render alone.
    scaling-owner, security/RBAC and network contracts using the baseline below.
    Ask before expanding scope to other components, IAM, CI, bootstrap, or
    live-system changes. Apply the smallest approved repository diff.
-5. Validate against changed behavior: syntax/schema, repository-owned tests,
-   relevant Helm render or GitOps discovery check, and final bounded diff/status.
-   Separate parse/schema, render, admission, controller and runtime evidence.
-   Do not use kubectl diff or server dry-run as read-only validation: they submit
+5. Validate the changed behavior with the checks it needs: syntax/schema,
+   repository-owned tests, and a Helm render or GitOps discovery check when the
+   change flows through them. Do not use kubectl diff or server dry-run as read-only validation: they submit
    write-authorized API requests and exercise admission. Report skipped live
    checks and any unverified deployment claims separately.
 
@@ -89,16 +87,17 @@ may be used (for example only GKE Connect Gateway contexts starting with
 
 Do not invent contexts, namespaces, identities, endpoints, revisions, or
 versions. Stop for unresolved target/owner, conflicting evidence, or unapproved
-prerequisite or blast-radius changes. Do not use exec/debug/run/port-forward,
-node proxy, Secret get/list/watch, raw kubeconfig, context switching, or
-cluster-facing test workloads as diagnostic shortcuts. Official tutorials do not
+prerequisite or blast-radius changes. Do not use exec/debug/run, node proxy,
+Secret get/list/watch, raw kubeconfig, context switching, or cluster-facing
+test workloads as diagnostic shortcuts. Use port-forward only after the user
+approves each use, as the workspace contract describes. Official tutorials do not
 override the agent execution boundary; use permitted evidence and report the
 remaining gap.
 
 ## Domain Reporting
 
-Name the affected resources, repository paths, environment, evidence layer,
-validation results, client/server/API assumptions, GitOps/Helm relationship when
-applicable, runtime gaps, and material resource, rollout, storage, identity,
-network or compatibility risk. Distinguish official guidance, repository intent,
-admission/defaulting effects and observed behavior.
+Lead with the finding or change, the affected resources or paths, and which
+evidence layer supports it (source, render, Argo CD, live object or runtime).
+Add validation results and any unverified deployment claim. Mention version
+assumptions, GitOps/Helm relationships and resource, rollout, storage,
+identity, network or compatibility risk only when they apply.
